@@ -60,6 +60,7 @@ uv venv --python 3.10 --seed .venv
 uv pip install --python .venv/bin/python -e . pytest ruff
 mkdir -p .secrets && cd .secrets   # put config.json here; .secrets/ is git-ignored
 ../.venv/bin/target-walmart --config config.json < ../sample_payload/products.singer > target-state.json
+cd ..
 ```
 
 Walmart's sandbox returns canned data: item feeds come back `ERROR` with 0 items received, even for Walmart's own sample payloads. Use the sandbox to check authentication, feed submission, and status polling, and a live test seller account to check item acceptance.

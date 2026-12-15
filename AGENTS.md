@@ -33,7 +33,7 @@ This target follows the Singer specification and loads data into **Walmart** usi
 
 | `auth_method` | Where it lives |
 |---------------|----------------|
-| **OAuth2** | `auth.py`: `WalmartAuthenticator` (refresh token). `target.py`: `access_token_support` returns that class and the token endpoint (replace the TODO URL). `client.py`: builds the authenticator via `access_token_support`. |
+| **OAuth2** | `auth.py`: `WalmartAuthenticator` (refresh token) picks the token URL from `is_sandbox` itself; the URL returned by `access_token_support` in `target.py` is ignored. `client.py` constructs the authenticator directly. |
 | **Bearer Token** | `client.py`: `BearerTokenAuthenticator`. |
 | **Basic Auth** | `client.py`: `BasicAuthenticator` with `username` / `password` from config — keep `config_jsonschema` and `.secrets/config.json` aligned with real keys. |
 | **API Key** | `client.py`: `ApiAuthenticator` (`access_key`, optional `access_key_header_name`, `access_key_prefix`). |
@@ -279,7 +279,7 @@ uv sync
 uv run pytest
 
 # Test with sample data
-cat sample_data.singer | target-walmart --config config.json
+cat sample_payload/products.singer | target-walmart --config config.json
 
 # Test with a tap
 tap-something --config tap_config.json | target-walmart --config config.json

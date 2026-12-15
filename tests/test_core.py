@@ -164,3 +164,67 @@ def test_wait_for_feed_reads_every_detail_page(sink: ProductsSink, monkeypatch) 
     assert status["feedStatus"] == "PROCESSED"
     assert [i["sku"] for i in status["items"]] == [i["sku"] for i in items]
     assert [c["offset"] for c in calls if c] == [0, 50, 100]
+
+
+def test_known_results_survive_a_failed_detail_page(sink: ProductsSink, monkeypatch) -> None:
+    first_page = [{"sku": f"S{i}", "ingestionStatus": "SUCCESS"} for i in range(50)]
+
+    def fake_request(method, endpoint=None, params=None, **_kwargs):
+        if not params:
+            return FakeResponse({"feedStatus": "PROCESSED"})
+        if params["offset"] == 0:
+            return FakeResponse(
+                {
+                    "feedStatus": "PROCESSED",
+                    "itemsReceived": 60,
+                    "itemDetails": {"itemIngestionStatus": first_page},
+                }
+            )
+        raise RuntimeError("520 Server Error")
+
+    monkeypatch.setattr(sink, "request_api", fake_request)
+    groups = [
+        {
+            "feedType": "MP_ITEM",
+            "feedId": "F",
+            "records": [
+                record("S0", "MP_ITEM", "src-known"),
+                record("S55", "MP_ITEM", "src-unread"),
+            ],
+        }
+    ]
+    states = {s["externalId"]: s for s in sink.handle_batch_response(groups)["state_updates"]}
+
+    assert states["src-known"]["success"] is True
+    assert states["src-unread"]["success"] is False
+    assert "520 Server Error" in states["src-unread"]["error"]
+
+
+def test_item_result_wins_over_feed_timeout(sink: ProductsSink, monkeypatch) -> None:
+    status = {"feedStatus": "INPROGRESS", "items": [{"sku": "A1", "ingestionStatus": "SUCCESS"}]}
+    monkeypatch.setattr(sink, "wait_for_feed", lambda _feed_id: status)
+    groups = [
+        {
+            "feedType": "MP_ITEM",
+            "feedId": "F",
+            "records": [
+                record("A1", "MP_ITEM", "src-a"),
+                record("B2", "MP_ITEM", "src-b"),
+            ],
+        }
+    ]
+    states = {s["externalId"]: s for s in sink.handle_batch_response(groups)["state_updates"]}
+
+    assert states["src-a"]["success"] is True
+    assert "still INPROGRESS" in states["src-b"]["error"]
+
+
+def test_sku_lookup_treats_404_as_new(sink: ProductsSink, monkeypatch) -> None:
+    class Response:
+        status_code = 404
+        text = '{"errors":[{"code":"CONTENT_NOT_FOUND.GMP_ITEM_QUERY_API"}]}'
+
+    monkeypatch.setattr(sink, "_request", lambda *a, **k: sink.validate_response(Response()))
+    built = sink.process_batch_record({"sku": "NEW", "productType": "Beds"}, 0)
+
+    assert built["feedType"] == "MP_ITEM"

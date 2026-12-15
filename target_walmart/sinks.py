@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 from hotglue_etl_exceptions import InvalidPayloadError
 
-from target_walmart.client import WalmartBatchSink
+from target_walmart.client import WalmartBatchSink, WalmartNotFoundError
 
 ITEM_FEEDS = ("MP_ITEM", "MP_MAINTENANCE")
 FEED_TYPES = (*ITEM_FEEDS, "RETIRE_ITEM")
@@ -66,9 +66,12 @@ class ProductsSink(WalmartBatchSink):
         )
 
     def sku_exists(self, sku: str) -> bool:
-        """Walmart answers an unknown SKU with 200 and an empty ItemResponse."""
+        """Unknown SKUs come back as 200 with an empty ItemResponse (sandbox) or as 404."""
         path = f"/v3/items/{quote(sku, safe='')}"
-        response = self.request_api("GET", path, params={"productIdType": "SKU"})
+        try:
+            response = self.request_api("GET", path, params={"productIdType": "SKU"})
+        except WalmartNotFoundError:
+            return False
         return bool(response.json().get("ItemResponse"))
 
     def process_batch_record(self, record: dict, index: int) -> dict:
@@ -146,15 +149,24 @@ class ProductsSink(WalmartBatchSink):
                 break
             time.sleep(interval)
 
+        # Keep pages already read if a later one fails (request_api has already retried it),
+        # so known per-SKU results still reach the state.
         items, offset = [], 0
-        while True:
-            params = {"includeDetails": "true", "offset": offset, "limit": DETAILS_PAGE_SIZE}
-            page = self.request_api("GET", path, params=params).json()
-            page_items = (page.get("itemDetails") or {}).get("itemIngestionStatus") or []
-            items.extend(page_items)
-            offset += DETAILS_PAGE_SIZE
-            if len(page_items) < DETAILS_PAGE_SIZE or offset >= int(page.get("itemsReceived") or 0):
-                break
+        try:
+            while True:
+                params = {"includeDetails": "true", "offset": offset, "limit": DETAILS_PAGE_SIZE}
+                page = self.request_api("GET", path, params=params).json()
+                status["feedStatus"] = page.get("feedStatus", status.get("feedStatus"))
+                page_items = (page.get("itemDetails") or {}).get("itemIngestionStatus") or []
+                items.extend(page_items)
+                offset += DETAILS_PAGE_SIZE
+                if len(page_items) < DETAILS_PAGE_SIZE or offset >= int(
+                    page.get("itemsReceived") or 0
+                ):
+                    break
+        except Exception as error:
+            self.logger.exception("Reading feed %s details failed at offset %d", feed_id, offset)
+            status["error"] = str(error)
         status["items"] = items
         return status
 
@@ -182,15 +194,13 @@ class ProductsSink(WalmartBatchSink):
                         f"{status.get('itemsReceived', 0)} items received"
                     )
 
+            # A SKU's own ingestion result wins; feed-level errors only explain missing SKUs.
             for record in group["records"]:
                 state = {"id": record["sku"], "externalId": record["externalId"]}
                 item = items_by_sku.get(record["sku"])
-                if feed_error:
-                    state.update(success=False, error=feed_error)
-                elif item is None:
-                    state.update(
-                        success=False, error=f"SKU missing from feed {group['feedId']} status"
-                    )
+                if item is None:
+                    error = feed_error or f"SKU missing from feed {group['feedId']} status"
+                    state.update(success=False, error=error)
                 elif item.get("ingestionStatus") != "SUCCESS":
                     state.update(success=False, error=ingestion_error_text(item))
                 else:

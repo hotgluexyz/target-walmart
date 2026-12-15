@@ -4,9 +4,14 @@ from __future__ import annotations
 
 from typing import Any
 
+from hotglue_singer_sdk.exceptions import FatalAPIError
 from hotglue_singer_sdk.target_sdk.client import HotglueBatchSink
 
 from target_walmart.auth import WalmartAuthenticator, base_url_for_config, service_headers
+
+
+class WalmartNotFoundError(FatalAPIError):
+    """Walmart answered 404."""
 
 
 class WalmartBatchSink(HotglueBatchSink):
@@ -29,3 +34,8 @@ class WalmartBatchSink(HotglueBatchSink):
     def default_headers(self) -> dict[str, Any]:
         # Build a fresh dict per request: the SDK's class-level http_headers is shared.
         return {**service_headers(), **self.authenticator.auth_headers}
+
+    def validate_response(self, response) -> None:
+        if response.status_code == 404:
+            raise WalmartNotFoundError(response.text)
+        super().validate_response(response)
