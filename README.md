@@ -44,6 +44,7 @@ API calls send the token in `WM_SEC.ACCESS_TOKEN`, not in `Authorization`.
 - `orderable` and `visible` follow Walmart's item spec. The target places them under `Orderable` and `Visible.<productType>`, and copies `sku` into `Orderable`.
 - `feedType` is optional and accepts `MP_ITEM` (create), `MP_MAINTENANCE` (partial update), or `RETIRE_ITEM`. Without it, the target looks up the SKU: an existing SKU goes out as `MP_MAINTENANCE` and a new SKU as `MP_ITEM`. Retirement happens only when a record asks for it.
 - Empty values (`null`, `""`, empty lists and objects) are dropped, so an update only touches the fields the record carries.
+- `validationErrors` and `createErrors` (lists of strings, optional) let the ETL stop a record before it reaches Walmart. Any `validationErrors` fail an `MP_ITEM` or `MP_MAINTENANCE` record; `createErrors` (usually missing required attributes) fail it only when it would be created with `MP_ITEM`.
 
 Each batch submits one feed per feed type to `POST /v3/feeds`, polls `GET /v3/feeds/{feedId}` until Walmart marks it `PROCESSED` or `ERROR`, and reads every page of item details. Each record's state gets the SKU as `id`, plus the `feedId` and `feedType` in `customData`. A record fails when:
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from hotglue_etl_exceptions import InvalidPayloadError
 
 from target_walmart.sinks import ProductsSink
 from target_walmart.target import TargetWalmart
@@ -292,3 +293,19 @@ def test_repeated_sku_without_its_own_result_is_not_marked_success(
 
     assert states["src-first"]["success"] is True
     assert states["src-second"]["success"] is False
+
+
+def test_etl_errors_block_records_before_any_request(sink: ProductsSink, monkeypatch) -> None:
+    monkeypatch.setattr(sink, "sku_exists", lambda sku: sku == "OLD")
+    base = {"productType": "Beds", "orderable": {"price": 5}}
+
+    with pytest.raises(InvalidPayloadError, match="price: bad"):
+        sink.process_batch_record({**base, "sku": "OLD", "validationErrors": ["price: bad"]}, 0)
+    with pytest.raises(InvalidPayloadError, match="brand is required"):
+        sink.process_batch_record({**base, "sku": "NEW", "createErrors": ["brand is required"]}, 0)
+
+    update = sink.process_batch_record(
+        {**base, "sku": "OLD", "createErrors": ["brand is required"]}, 0
+    )
+    assert update["feedType"] == "MP_MAINTENANCE"
+    assert "createErrors" not in update["item"]["Orderable"]

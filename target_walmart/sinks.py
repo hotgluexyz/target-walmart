@@ -85,8 +85,14 @@ class ProductsSink(WalmartBatchSink):
             raise InvalidPayloadError(
                 f"Unsupported feedType '{feed_type}'; use one of {FEED_TYPES}"
             )
+        # The ETL reports values that break Walmart's spec; send nothing for those records.
+        if feed_type != "RETIRE_ITEM" and record.get("validationErrors"):
+            raise InvalidPayloadError("; ".join(record["validationErrors"]))
         if not feed_type:
             feed_type = "MP_MAINTENANCE" if self.sku_exists(sku) else "MP_ITEM"
+        # Missing required attributes only block creating the item; updates are partial.
+        if feed_type == "MP_ITEM" and record.get("createErrors"):
+            raise InvalidPayloadError("; ".join(record["createErrors"]))
 
         item = {"sku": sku}
         if feed_type in ITEM_FEEDS:
