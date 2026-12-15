@@ -228,3 +228,41 @@ def test_sku_lookup_treats_404_as_new(sink: ProductsSink, monkeypatch) -> None:
     built = sink.process_batch_record({"sku": "NEW", "productType": "Beds"}, 0)
 
     assert built["feedType"] == "MP_ITEM"
+
+
+def test_repeated_sku_gets_each_entrys_result(sink: ProductsSink, monkeypatch) -> None:
+    status = {
+        "feedStatus": "PROCESSED",
+        "items": [
+            {
+                "sku": "A1",
+                "index": 1,
+                "ingestionStatus": "DATA_ERROR",
+                "ingestionErrors": {
+                    "ingestionError": [{"field": "price", "description": "invalid"}]
+                },
+            },
+            {"sku": "A1", "index": 0, "ingestionStatus": "SUCCESS"},
+        ],
+    }
+    monkeypatch.setattr(sink, "wait_for_feed", lambda _feed_id: status)
+    groups = [
+        {
+            "feedType": "MP_ITEM",
+            "feedId": "F",
+            "records": [
+                record("A1", "MP_ITEM", "src-first"),
+                record("A1", "MP_ITEM", "src-second"),
+            ],
+        }
+    ]
+    states = {s["externalId"]: s for s in sink.handle_batch_response(groups)["state_updates"]}
+
+    assert states["src-first"]["success"] is True
+    assert states["src-second"] == {
+        "id": "A1",
+        "externalId": "src-second",
+        "success": False,
+        "error": "price: invalid",
+        "customData": {"feedId": "F", "feedType": "MP_ITEM"},
+    }

@@ -174,7 +174,7 @@ class ProductsSink(WalmartBatchSink):
         states = []
         for group in groups:
             feed_error = group.get("error")
-            items_by_sku = {}
+            items_by_sku, items_by_index = {}, {}
             if not feed_error:
                 try:
                     status = self.wait_for_feed(group["feedId"])
@@ -182,6 +182,11 @@ class ProductsSink(WalmartBatchSink):
                     self.logger.exception("Reading feed %s status failed", group["feedId"])
                     status = {"feedStatus": None, "items": [], "error": str(error)}
                 items_by_sku = {str(i.get("sku")): i for i in status["items"]}
+                # ``index`` is the entry's position in the submitted feed, so a SKU that
+                # appears twice still gets each entry's own result.
+                items_by_index = {
+                    i["index"]: i for i in status["items"] if isinstance(i.get("index"), int)
+                }
                 if status.get("error"):
                     feed_error = f"Could not read feed {group['feedId']} status: {status['error']}"
                 elif status.get("feedStatus") not in FINAL_FEED_STATUSES:
@@ -195,9 +200,11 @@ class ProductsSink(WalmartBatchSink):
                     )
 
             # A SKU's own ingestion result wins; feed-level errors only explain missing SKUs.
-            for record in group["records"]:
+            for position, record in enumerate(group["records"]):
                 state = {"id": record["sku"], "externalId": record["externalId"]}
-                item = items_by_sku.get(record["sku"])
+                item = items_by_index.get(position)
+                if item is None or str(item.get("sku")) != record["sku"]:
+                    item = items_by_sku.get(record["sku"])
                 if item is None:
                     error = feed_error or f"SKU missing from feed {group['feedId']} status"
                     state.update(success=False, error=error)

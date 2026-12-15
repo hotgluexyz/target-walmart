@@ -49,7 +49,9 @@ Each batch submits one feed per feed type to `POST /v3/feeds`, polls `GET /v3/fe
 
 - its item ingestion status is not `SUCCESS`, with Walmart's field errors as the message
 - its SKU is missing from the feed details
-- the whole feed fails, or is still processing when the poll timeout runs out
+- the whole feed fails, is still processing when the poll timeout runs out, or its details can't be read, and Walmart reported no result for that SKU
+
+A SKU with a result from Walmart keeps that result even when the feed as a whole errors or times out, so items Walmart accepted are not retried. Results are matched to records by their position in the feed, so a SKU sent twice gets each entry's own result.
 
 Walmart throttles item feeds (6 `MP_ITEM` feeds per hour and 25 MB per file in production, 5 per hour and 50 SKUs per call in sandbox).
 
