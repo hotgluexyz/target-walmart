@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from collections import Counter
 from datetime import datetime, timezone
 from urllib.parse import quote
 
@@ -200,10 +201,14 @@ class ProductsSink(WalmartBatchSink):
                     )
 
             # A SKU's own ingestion result wins; feed-level errors only explain missing SKUs.
+            sku_counts = Counter(r["sku"] for r in group["records"])
             for position, record in enumerate(group["records"]):
                 state = {"id": record["sku"], "externalId": record["externalId"]}
                 item = items_by_index.get(position)
-                if item is None or str(item.get("sku")) != record["sku"]:
+                if item is not None and str(item.get("sku")) != record["sku"]:
+                    item = None
+                # Fall back to the SKU only when it names a single record in this feed.
+                if item is None and sku_counts[record["sku"]] == 1:
                     item = items_by_sku.get(record["sku"])
                 if item is None:
                     error = feed_error or f"SKU missing from feed {group['feedId']} status"

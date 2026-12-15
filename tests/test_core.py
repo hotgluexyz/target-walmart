@@ -266,3 +266,29 @@ def test_repeated_sku_gets_each_entrys_result(sink: ProductsSink, monkeypatch) -
         "error": "price: invalid",
         "customData": {"feedId": "F", "feedType": "MP_ITEM"},
     }
+
+
+def test_repeated_sku_without_its_own_result_is_not_marked_success(
+    sink: ProductsSink, monkeypatch
+) -> None:
+    status = {
+        "feedStatus": "PROCESSED",
+        "items": [
+            {"sku": "A1", "index": 0, "ingestionStatus": "SUCCESS"},
+        ],
+    }
+    monkeypatch.setattr(sink, "wait_for_feed", lambda _feed_id: status)
+    groups = [
+        {
+            "feedType": "MP_ITEM",
+            "feedId": "F",
+            "records": [
+                record("A1", "MP_ITEM", "src-first"),
+                record("A1", "MP_ITEM", "src-second"),
+            ],
+        }
+    ]
+    states = {s["externalId"]: s for s in sink.handle_batch_response(groups)["state_updates"]}
+
+    assert states["src-first"]["success"] is True
+    assert states["src-second"]["success"] is False
