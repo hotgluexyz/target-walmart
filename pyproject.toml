@@ -1,0 +1,28 @@
+[project]
+name = "target-walmart"
+version = "0.1.0"
+description = "`target-walmart` is a Singer target for Walmart, built with the Hotglue Singer SDK."
+authors = [{ name = "hotglue", email = "hello@hotglue.xyz" }]
+keywords = [
+    "ELT",
+    "walmart",
+]
+requires-python = ">=3.10,<3.15"
+dependencies = [
+    "requests>=2.25.1",
+    "hotglue-singer-sdk>=1.0.56",
+    "hotglue-etl-exceptions>=0.1.0",
+]
+
+[project.scripts]
+target-walmart = 'target_walmart.target:TargetWalmart.cli'
+
+[dependency-groups]
+dev = [
+    "pytest>=7",
+    "ruff>=0.15",
+]
+
+[build-system]
+requires = ["poetry-core>=1.0.8"]
+build-backend = "poetry.core.masonry.api"
