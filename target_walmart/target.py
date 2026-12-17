@@ -36,8 +36,12 @@ class TargetWalmart(TargetHotglue):
         th.Property(
             "partner_id",
             th.StringType,
-            required=True,
-            description="Walmart seller ID (sellerId on the OAuth callback), sent as WM_PARTNER.ID",
+            description="Walmart seller ID, sent as WM_PARTNER.ID. Defaults to sellerId",
+        ),
+        th.Property(
+            "sellerId",
+            th.StringType,
+            description="Walmart seller ID that Hotglue saves from the OAuth callback",
         ),
         th.Property("is_sandbox", th.BooleanType, description="Use sandbox.walmartapis.com"),
         th.Property(
