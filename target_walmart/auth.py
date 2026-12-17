@@ -56,11 +56,15 @@ class WalmartAuthenticator(OAuthAuthenticator):
         return {"grant_type": "refresh_token", "refresh_token": self._config["refresh_token"]}
 
     def _update_access_token_locally(self) -> None:
+        partner_id = self._config.get("partner_id") or self._config.get("sellerId")
+        if not partner_id:
+            raise InvalidCredentialsError("Walmart config needs partner_id or sellerId")
+
         request_time = utc_now()
         headers = {
             **service_headers(),
             "Content-Type": "application/x-www-form-urlencoded",
-            "WM_PARTNER.ID": str(self._config["partner_id"]),
+            "WM_PARTNER.ID": str(partner_id),
         }
         response = requests.post(
             self._auth_endpoint,

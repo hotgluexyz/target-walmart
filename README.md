@@ -9,7 +9,7 @@
 | `client_id` | Yes | Solution provider app client ID |
 | `client_secret` | Yes | Solution provider app client secret |
 | `refresh_token` | Yes | Seller refresh token from the OAuth authorization code exchange (valid one year) |
-| `partner_id` | Yes | Seller ID (`sellerId` on the OAuth callback). Walmart requires it as `WM_PARTNER.ID` on token calls. |
+| `partner_id` or `sellerId` | Yes, one of them | Seller ID. Walmart requires it as `WM_PARTNER.ID` on token calls. Hotglue's OAuth flow saves it as `sellerId` from the callback; `partner_id` wins when both are set. |
 | `is_sandbox` | No | Use `sandbox.walmartapis.com` instead of `marketplace.walmartapis.com` |
 | `spec_version` | No | Item spec version for `MP_ITEM` / `MP_MAINTENANCE` (default `5.0.20260829-12_49_39-api`) |
 | `max_items_per_feed` | No | Items per feed. Default 1000, or 50 in sandbox (Walmart's sandbox limit). |

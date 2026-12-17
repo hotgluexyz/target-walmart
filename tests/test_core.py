@@ -309,3 +309,20 @@ def test_etl_errors_block_records_before_any_request(sink: ProductsSink, monkeyp
     )
     assert update["feedType"] == "MP_MAINTENANCE"
     assert "createErrors" not in update["item"]["Orderable"]
+
+
+def test_token_refresh_uses_seller_id_from_oauth_callback(monkeypatch) -> None:
+    from target_walmart import auth
+
+    config = {k: v for k, v in SAMPLE_CONFIG.items() if k != "partner_id"}
+    target = TargetWalmart(config={**config, "sellerId": "10001"})
+    sent = {}
+
+    def fake_post(url, headers=None, **_kwargs):
+        sent.update(headers)
+        return type("Response", (), {"ok": True, "json": lambda self: {"access_token": "at"}})()
+
+    monkeypatch.setattr(auth.requests, "post", fake_post)
+    auth.WalmartAuthenticator(target).update_access_token()
+
+    assert sent["WM_PARTNER.ID"] == "10001"
